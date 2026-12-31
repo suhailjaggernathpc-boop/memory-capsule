@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Capsule</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 25px 15px;
+    background: #101010;
+    color: #eee3c9;
+    font-family: Georgia, serif;
+}
+
+.container {
+    max-width: 850px;
+    margin: auto;
+}
+
+h1, h2 {
+    color: #d4af57;
+    text-align: center;
+}
+
+h3 { color: #d4af57; }
+
+.subtitle {
+    text-align: center;
+    color: #b9aa8c;
+}
+
+button {
+    background: #c5a34c;
+    color: #101010;
+    border: none;
+    padding: 12px 18px;
+    cursor: pointer;
+    border-radius: 5px;
+    font-weight: bold;
+    margin: 5px 0;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+input, textarea {
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0 15px;
+    background: #202020;
+    border: 1px solid #806b3c;
+    color: white;
+    border-radius: 5px;
+}
+
+textarea { min-height: 100px; }
+
+.card {
+    background: #191919;
+    border: 1px solid #806b3c;
+    border-radius: 8px;
+    padding: 18px;
+    margin: 18px 0;
+}
+
+.media {
+    max-width: 100%;
+    max-height: 450px;
+    display: block;
+    margin: 12px auto;
+    border-radius: 6px;
+}
+
+.small {
+    color: #a99b7e;
+    font-size: 13px;
+}
+
+#status {
+    margin: 15px 0;
+    color: #d4af57;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+
+.hidden { display: none !important; }
+
+label { color: #d4af57; }
+
+#scheduleButton {
+    background: #8c3030;
+    color: white;
+    width: 100%;
+}
+
+#countdown {
+    text-align: center;
+    font-size: 16px;
+    color: #d4af57;
+    margin: 15px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🔒 MEMORY CAPSULE</h1>
+<p class="subtitle">A place where memories last forever.</p>
+
+<div id="status">Loading...</div>
+
+<!-- ADMIN LOGIN -->
+
+<div class="card" id="adminPanel">
+
+    <h3>Admin Login</h3>
+
+    <form id="adminLoginForm">
+
+        <label>Email</label>
+        <input type="email" id="adminEmail"
+               placeholder="Admin email" required>
+
+        <label>Password</label>
+        <input type="password" id="adminPassword"
+               placeholder="Admin password" required>
+
+        <button type="submit">Admin Login</button>
+
+    </form>
+
+    <p id="adminStatus" class="small">Not signed in.</p>
+
+    <button id="adminLogout" class="hidden" type="button">
+        Admin Logout
+    </button>
+
+</div>
+
+
+<!-- CAPSULE GALLERY -->
+
+<section id="gallery">
+
+    <h2>Explore Capsules</h2>
+
+    <div id="capsuleList"></div>
+
+    <div class="card">
+
+        <h3>Create a Capsule</h3>
+
+        <form id="createForm">
+
+            <label>Title</label>
+            <input id="createTitle" maxlength="100"
+                   placeholder="e.g. Our 2026 Memories" required>
+
+            <label>Message</label>
+            <textarea id="createMessage"
+                      placeholder="Write a message..."></textarea>
+
+            <button type="submit">Create Capsule</button>
+
+        </form>
+
+    </div>
+
+</section>
+
+
+<!-- CAPSULE PAGE -->
+
+<section id="capsulePage" class="hidden">
+
+    <button id="backBtn" type="button">
+        ← All Capsules
+    </button>
+
+    <div class="card">
+
+        <h2 id="capsuleTitle"></h2>
+
+        <p id="capsuleMessage"></p>
+
+        <p id="capsuleStatus" class="small"></p>
+
+        <!-- ADMIN SCHEDULING -->
+
+        <div id="schedulePanel" class="hidden">
+
+            <h3>Schedule Capsule Opening</h3>
+
+            <label>Choose opening date and time</label>
+
+            <input
+                type="datetime-local"
+                id="openingDate"
+            >
+
+            <button id="scheduleButton" type="button">
+                🔒 Seal Until Opening Date
+            </button>
+
+        </div>
+
+        <p id="countdown"></p>
+
+    </div>
+
+    <h2>Memories</h2>
+
+    <div id="memoryList"></div>
+
+    <!-- ADD MEMORY -->
+
+    <div id="addMemory" class="card">
+
+        <h2>Add a Memory</h2>
+
+        <form id="memoryForm">
+
+            <label>Memory title</label>
+
+            <input id="memoryTitle" maxlength="100"
+                   placeholder="Give this memory a title">
+
+            <label>Your message</label>
+
+            <textarea id="memoryContent"
+                      placeholder="Write your memory..."></textarea>
+
+            <label>Add a photo</label>
+
+            <input id="memoryFile" type="file" accept="image/*">
+
+            <p class="small">Maximum photo size: 50 MB.</p>
+
+            <button id="saveButton" type="submit">
+                Save Memory
+            </button>
+
+        </form>
+
+    </div>
+
+</section>
+
+<p class="subtitle small">
+A MOMENT IN TIME, PRESERVED FOREVER.
+</p>
+
+</div>
+
+<script>
+
+// SUPABASE CONNECTION
+
+const SUPABASE_URL = "https://ndtqekkaezlvrfzkbhnk.supabase.co";
+
+// Use your FULL Supabase publishable key here.
+const SUPABASE_KEY = "sb_publishable_6D8jCZTPhFvFU7uvPRGtjA_AVQ-OAq-";
+
+const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+
+// GLOBAL VARIABLES
+
+let currentCapsule = null;
+let isAdmin = false;
+let countdownInterval = null;
+
+
+// STATUS MESSAGE
+
+function setStatus(message) {
+    document.getElementById("status").textContent = message;
+}
+
+
+// ADMIN LOGIN
+
+document.getElementById("adminLoginForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const email = document.getElementById("adminEmail").value;
+    const password = document.getElementById("adminPassword").value;
+
+    setStatus("Signing in...");
+
+    const { data, error } = await db.auth.signInWithPassword({
+        email: email,
+        password: password
+    });
+
+    if (error) {
+        document.getElementById("adminStatus").textContent =
+            "Login failed: " + error.message;
+        setStatus("Login failed.");
+        return;
+    }
+
+    await checkAdmin();
+
+    if (!isAdmin) {
+        await db.auth.signOut();
+
+        document.getElementById("adminStatus").textContent =
+            "This account is not an administrator.";
+
+        setStatus("Admin access required.");
+        return;
+    }
+
+    document.getElementById("adminStatus").textContent =
+        "You are logged in as admin.";
+
+    document.getElementById("adminLogout")
+        .classList.remove("hidden");
+
+    setStatus("Admin login successful.");
+
+    updateSealButton();
+});
+
+
+// CHECK ADMIN ACCOUNT
+
+async function checkAdmin() {
+
+    const { data: sessionData } = await db.auth.getSession();
+
+    const user = sessionData.session?.user;
+
+    isAdmin = false;
+
+    if (!user) {
+        document.getElementById("adminLogout")
+            .classList.add("hidden");
+
+        return;
+    }
+
+    const { data, error } = await db
+        .from("admins")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+    if (!error && data) {
+        isAdmin = true;
+    }
+
+    document.getElementById("adminLogout")
+        .classList.toggle("hidden", !isAdmin);
+}
+
+
+// ADMIN LOGOUT
+
+document.getElementById("adminLogout")
+.addEventListener("click", async function() {
+
+    await db.auth.signOut();
+
+    isAdmin = false;
+
+    document.getElementById("adminStatus").textContent =
+        "Not signed in.";
+
+    this.classList.add("hidden");
+
+    updateSealButton();
+
+    setStatus("Logged out.");
+});
+
+
+// CHECK WHETHER CAPSULE IS LOCKED
+
+function isCapsuleLocked(capsule) {
+
+    if (!capsule || !capsule.is_sealed) {
+        return false;
+    }
+
+    if (!capsule.opens_at) {
+        return true;
+    }
+
+    return Date.now() <
+        new Date(capsule.opens_at).getTime();
+}
+
+
+// ADMIN SCHEDULE PANEL
+
+function updateSealButton() {
+
+    const panel = document.getElementById("schedulePanel");
+
+    panel.classList.toggle(
+        "hidden",
+        !(isAdmin && currentCapsule &&
+          !isCapsuleLocked(currentCapsule))
+    );
+}
+
+
+// LOAD ALL CAPSULES
+
+async function loadCapsules() {
+
+    const list = document.getElementById("capsuleList");
+
+    list.innerHTML = "Loading capsules...";
+
+    const { data, error } = await db
+        .from("capsules")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+    if (error) {
+        list.textContent = "Could not load capsules: " + error.message;
+        return;
+    }
+
+    list.innerHTML = "";
+
+    if (!data || data.length === 0) {
+        list.textContent = "No capsules yet. Create the first one!";
+        return;
+    }
+
+    data.forEach(function(capsule) {
+
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const title = document.createElement("h3");
+        title.textContent = capsule.title;
+
+        const message = document.createElement("p");
+        message.textContent = capsule.message || "";
+
+        const status = document.createElement("p");
+        status.className = "small";
+
+        status.textContent = isCapsuleLocked(capsule)
+            ? "🔒 Sealed"
+            : "🔓 Open";
+
+        const openButton = document.createElement("button");
+        openButton.textContent = "Open Capsule";
+
+        openButton.addEventListener("click", function() {
+            openCapsule(capsule.id);
+        });
+
+        card.appendChild(title);
+        card.appendChild(message);
+        card.appendChild(status);
+        card.appendChild(openButton);
+
+        list.appendChild(card);
+    });
+}
+
+
+// CREATE CAPSULE
+
+document.getElementById("createForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const title = document.getElementById("createTitle").value.trim();
+    const message = document.getElementById("createMessage").value.trim();
+
+    if (!title) {
+        setStatus("Please enter a title.");
+        return;
+    }
+
+    setStatus("Creating capsule...");
+
+    const { error } = await db
+        .from("capsules")
+        .insert({
+            title: title,
+            message: message,
+            is_sealed: false
+        });
+
+    if (error) {
+        setStatus("Could not create capsule: " + error.message);
+        return;
+    }
+
+    this.reset();
+
+    await loadCapsules();
+
+    setStatus("Capsule created successfully!");
+});
+
+
+// OPEN CAPSULE
+
+async function openCapsule(id) {
+
+    setStatus("Opening capsule...");
+
+    const { data, error } = await db
+        .from("capsules")
+        .select("*")
+        .eq("id", id)
+        .single();
+
+    if (error) {
+        setStatus("Could not open capsule: " + error.message);
+        return;
+    }
+
+    currentCapsule = data;
+
+    document.getElementById("gallery").classList.add("hidden");
+    document.getElementById("capsulePage").classList.remove("hidden");
+
+    document.getElementById("capsuleTitle").textContent = data.title;
+    document.getElementById("capsuleMessage").textContent =
+        data.message || "";
+
+    const locked = isCapsuleLocked(data);
+
+    document.getElementById("capsuleStatus").textContent =
+        locked
+            ? "🔒 This capsule is sealed until its opening date."
+            : "🔓 This capsule is open.";
+
+    document.getElementById("addMemory")
+        .classList.toggle("hidden", locked);
+
+    updateSealButton();
+    updateCountdown();
+
+    await loadMemories(data.id);
+
+    setStatus("");
+}
+
+
+// LOAD MEMORIES
+
+async function loadMemories(capsuleId) {
+
+    const list = document.getElementById("memoryList");
+
+    list.innerHTML = "Loading memories...";
+
+    const { data, error } = await db
+        .from("memories")
+        .select("*")
+        .eq("capsule_id", capsuleId)
+        .order("created_at", { ascending: true });
+
+    if (error) {
+        list.textContent = "Could not load memories: " + error.message;
+        return;
+    }
+
+    list.innerHTML = "";
+
+    if (!data || data.length === 0) {
+        list.textContent = "No memories have been added yet.";
+        return;
+    }
+
+    data.forEach(function(memory) {
+
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const title = document.createElement("h3");
+        title.textContent = memory.title || "A Memory";
+
+        const content = document.createElement("p");
+        content.textContent = memory.content || "";
+
+        card.appendChild(title);
+        card.appendChild(content);
+
+        if (memory.media_url) {
+
+            const photo = document.createElement("img");
+
+            photo.src = memory.media_url;
+            photo.className = "media";
+            photo.alt = "Memory photo";
+
+            card.appendChild(photo);
+        }
+
+        list.appendChild(card);
+    });
+}
+
+// SAVE A MEMORY
+
+document.getElementById("memoryForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    if (!currentCapsule || isCapsuleLocked(currentCapsule)) {
+        setStatus("This capsule is locked.");
+        return;
+    }
+
+    const title = document.getElementById("memoryTitle").value.trim();
+    const content = document.getElementById("memoryContent").value.trim();
+    const file = document.getElementById("memoryFile").files[0];
+
+    if (!title && !content && !file) {
+        setStatus("Please add a title, message or photo.");
+        return;
+    }
+
+    const saveButton = document.getElementById("saveButton");
+
+    saveButton.disabled = true;
+    setStatus("Saving memory...");
+
+    let mediaUrl = null;
+
+    if (file) {
+
+        if (!file.type.startsWith("image/")) {
+            setStatus("Please choose an image.");
+            saveButton.disabled = false;
+            return;
+        }
+
+        if (file.size > 50 * 1024 * 1024) {
+            setStatus("Photo must be smaller than 50 MB.");
+            saveButton.disabled = false;
+            return;
+        }
+
+        const extension = file.name.split(".").pop();
+        const fileName =
+            currentCapsule.id + "/" + Date.now() + "." + extension;
+
+        const { error: uploadError } = await db.storage
+            .from("capsule-media")
+            .upload(fileName, file);
+
+        if (uploadError) {
+            setStatus("Photo upload failed: " + uploadError.message);
+            saveButton.disabled = false;
+            return;
+        }
+
+        const { data: publicData } = db.storage
+            .from("capsule-media")
+            .getPublicUrl(fileName);
+
+        mediaUrl = publicData.publicUrl;
+    }
+
+    // Check the capsule again before saving.
+
+    const { data: latestCapsule, error: checkError } = await db
+        .from("capsules")
+        .select("*")
+        .eq("id", currentCapsule.id)
+        .single();
+
+    if (checkError || isCapsuleLocked(latestCapsule)) {
+        setStatus("This capsule is locked.");
+        saveButton.disabled = false;
+        return;
+    }
+
+    const { error } = await db
+        .from("memories")
+        .insert({
+            capsule_id: currentCapsule.id,
+            title: title,
+            content: content,
+            media_url: mediaUrl,
+            media_type: file ? "image" : null
+        });
+
+    if (error) {
+        setStatus("Could not save memory: " + error.message);
+        saveButton.disabled = false;
+        return;
+    }
+
+    this.reset();
+
+    await loadMemories(currentCapsule.id);
+
+    setStatus("Memory saved successfully!");
+
+    saveButton.disabled = false;
+});
+
+
+// COUNTDOWN TIMER
+
+function updateCountdown() {
+
+    const box = document.getElementById("countdown");
+
+    if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+    }
+
+    if (!currentCapsule || !currentCapsule.opens_at) {
+        box.textContent = "";
+        return;
+    }
+
+    function tick() {
+
+        const remaining =
+            new Date(currentCapsule.opens_at).getTime() - Date.now();
+
+        if (remaining <= 0) {
+
+            box.textContent = "🔓 This capsule is now open!";
+
+            document.getElementById("capsuleStatus").textContent =
+                "🔓 This capsule is open.";
+
+            document.getElementById("addMemory")
+                .classList.remove("hidden");
+
+            updateSealButton();
+
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+
+            // Refresh the capsule from the database.
+
+            openCapsule(currentCapsule.id);
+
+            loadCapsules();
+
+            return;
+        }
+
+        const days = Math.floor(remaining / 86400000);
+        const hours = Math.floor((remaining % 86400000) / 3600000);
+        const minutes = Math.floor((remaining % 3600000) / 60000);
+        const seconds = Math.floor((remaining % 60000) / 1000);
+
+        box.textContent =
+            "⏳ Opens in: " +
+            days + " days, " +
+            hours + " hours, " +
+            minutes + " minutes, " +
+            seconds + " seconds";
+    }
+
+    tick();
+
+    if (currentCapsule && currentCapsule.opens_at &&
+        Date.now() < new Date(currentCapsule.opens_at).getTime()) {
+
+        countdownInterval = setInterval(tick, 1000);
+    }
+}
+
+
+// SCHEDULE CAPSULE OPENING
+
+document.getElementById("scheduleButton")
+.addEventListener("click", async function() {
+
+    if (!isAdmin || !currentCapsule ||
+        isCapsuleLocked(currentCapsule)) {
+        return;
+    }
+
+    const input = document.getElementById("openingDate");
+
+    if (!input.value) {
+        setStatus("Please choose an opening date and time.");
+        return;
+    }
+
+    const openingTime = new Date(input.value);
+
+    if (isNaN(openingTime.getTime()) ||
+        openingTime <= new Date()) {
+
+        setStatus("Choose a date and time in the future.");
+        return;
+    }
+
+    const confirmed = confirm(
+        "Seal this capsule until " +
+        openingTime.toLocaleString() + "?"
+    );
+
+    if (!confirmed) return;
+
+    this.disabled = true;
+
+    setStatus("Scheduling capsule...");
+
+    const { data, error } = await db.rpc(
+        "schedule_capsule_opening",
+        {
+            p_capsule_id: currentCapsule.id,
+            p_opens_at: openingTime.toISOString()
+        }
+    );
+
+    if (error) {
+
+        setStatus("Could not schedule capsule: " + error.message);
+
+        this.disabled = false;
+        return;
+    }
+
+    if (data !== true) {
+
+        setStatus("Capsule could not be scheduled.");
+
+        this.disabled = false;
+        return;
+    }
+
+    await openCapsule(currentCapsule.id);
+    await loadCapsules();
+
+    setStatus("Capsule scheduled successfully!");
+
+    this.disabled = false;
+});
+
+
+// BACK TO GALLERY
+
+function showGallery() {
+
+    if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+    }
+
+    currentCapsule = null;
+
+    document.getElementById("capsulePage")
+        .classList.add("hidden");
+
+    document.getElementById("gallery")
+        .classList.remove("hidden");
+
+    document.getElementById("countdown").textContent = "";
+
+    updateSealButton();
+
+    loadCapsules();
+}
+
+document.getElementById("backBtn")
+.addEventListener("click", showGallery);
+
+
+// START WEBSITE
+
+async function startPage() {
+
+    setStatus("Connecting to Memory Capsule...");
+
+    const { error } = await db.auth.getSession();
+
+    if (error) {
+        setStatus("Connection error: " + error.message);
+        return;
+    }
+
+    await checkAdmin();
+
+    await loadCapsules();
+
+    setStatus("Welcome to Memory Capsule!");
+}
+
+startPage();
+
+</script>
+
+</body>
+</html>
